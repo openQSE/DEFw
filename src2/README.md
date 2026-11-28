@@ -46,7 +46,9 @@ change:
   test.
 
 Outside that image, point `PKG_CONFIG_PATH` at whatever provides Margo and
-`-DPython3_EXECUTABLE` at a Python with cffi.
+`-DPython3_EXECUTABLE` at a Python with cffi. `.github/scripts/build-mochi.sh`
+builds Margo and what it needs into a prefix of your choice, and is what CI
+uses.
 
 `cmake --install build` installs `libdefw2`, the headers, `defw2-dirsvc`,
 `defw2-echo`, `defw2-bench`, the `defw2` package under

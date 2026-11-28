@@ -25,6 +25,11 @@ Argobots 1.2 or later, which it finds through pkg-config. Appendix B of the
 Python binding is built when the Python that CMake finds can import cffi,
 and skipped otherwise.
 
+Where neither Spack nor the QFw-SLURM-Cluster image provides that stack,
+`.github/scripts/build-mochi.sh <prefix>` builds libfabric, Argobots,
+Mercury and Margo into one prefix. Put `<prefix>/lib/pkgconfig` on
+`PKG_CONFIG_PATH` afterwards.
+
 ```bash
 cmake -S . -B build -DCMAKE_INSTALL_PREFIX=<prefix>
 cmake --build build
@@ -34,6 +39,9 @@ cmake --install build
 
 `build.sh` runs the first two steps. [src2/README.md](src2/README.md) has the
 build in more detail.
+
+Every pull request, and every push to `master`, builds DEFw on that stack
+and runs `ctest`. The job is `.github/workflows/test.yml`.
 
 ## Running Python on DEFw
 
