@@ -1,0 +1,82 @@
+# Build DEFw and run its tests.
+#
+# DEFw needs Margo, and no runner image has it. The job builds the stack DEFw
+# runs on, with .github/scripts/build-mochi.sh, and caches the result under a
+# key made from that script. A change to the script, and so to any version it
+# pins, rebuilds the stack. Otherwise a run restores it in seconds.
+
+name: Test
+
+on:
+  pull_request:
+  push:
+    branches: [ master ]
+
+permissions:
+  contents: read
+
+# A new push to a pull request replaces the run of the push before it. Every
+# push to master keeps its own run.
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build-and-test:
+    name: build and test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+    - uses: actions/checkout@v4
+
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+
+    - name: Install what the builds need
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends \
+          build-essential cmake pkg-config curl bzip2 libjson-c-dev uuid-dev
+
+    - name: Restore the Mochi stack
+      id: mochi
+      uses: actions/cache/restore@v4
+      with:
+        path: ~/mochi
+        key: mochi-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/scripts/build-mochi.sh') }}
+
+    - name: Build the Mochi stack
+      if: steps.mochi.outputs.cache-hit != 'true'
+      run: .github/scripts/build-mochi.sh "$HOME/mochi"
+
+    # Saved here, and not at the end of the job, so that a run whose tests
+    # fail does not build the stack again the next time.
+    - name: Save the Mochi stack
+      if: steps.mochi.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: ~/mochi
+        key: ${{ steps.mochi.outputs.cache-primary-key }}
+
+    # cffi builds the binding, and needs setuptools to do it on Python 3.12.
+    # The tests import numpy and DEFw's own Python imports yaml.
+    - name: Install what the Python binding and its tests import
+      run: python -m pip install cffi setuptools numpy pyyaml
+
+    # Mercury's shared-memory transport moves bulk data between processes
+    # with cross-memory attach. Ubuntu's Yama setting allows that only from
+    # a parent to its child, and Mercury's own error for it asks for this.
+    - name: Allow cross-memory attach between the tests' processes
+      run: sudo sysctl -w kernel.yama.ptrace_scope=0
+
+    - name: Configure
+      run: |
+        export PKG_CONFIG_PATH="$HOME/mochi/lib/pkgconfig"
+        cmake -S . -B build -DPython3_EXECUTABLE="$(command -v python)"
+
+    - name: Build
+      run: cmake --build build --parallel "$(nproc)"
+
+    - name: Test
+      run: ctest --test-dir build --output-on-failure --timeout 300
