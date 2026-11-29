@@ -15,7 +15,9 @@ defw2-dirsvc. tests/compat/svc_v1_qpm, a v1 QPM service module written
 against v1 alone, is served by defw2-python --serve. defw2_compat_client.py
 runs under defw2-python and calls it the way QFw's client code does,
 comparing every answer with v1's. Then the service is told to stop, and
-must leave cleanly and leave the directory. Then a directory of its own
+must leave cleanly and leave the directory. The same again, more briefly,
+for tests/compat/svc_v1_plain, a v1 service that is not a QPM, called by
+defw2_compat_plain_client.py over an API of its own. Then a directory of its own
 stops answering under defw2_compat_watch.py, a v1 process that follows it
 by its peer events, and must be lost within the watch's time limit.
 
@@ -432,6 +434,28 @@ def end_to_end(dirsvc_binary, launcher):
 	with defw2.Runtime(node_name='compat-smoke') as rt:
 		with defw2.Directory(rt, dirsvc.address) as directory:
 			records = directory.query(service_type='qfw.qpm')
+	check('and it left the directory',
+	      len(records) == 1 and records[0]['state'] == 'DEREGISTERED',
+	      records)
+
+	# A v1 service that is not a QPM: its one binding has none of the
+	# QPM's names, so it is served as an API of its own.
+	plain = Process('plain', [launcher, '--serve', 'svc_v1_plain'], env)
+	result = subprocess.run(
+		[launcher, os.path.join(HERE, 'defw2_compat_plain_client.py')],
+		capture_output=True, text=True, timeout=600, env=env)
+	sys.stdout.write(result.stdout)
+	if result.returncode != 0:
+		sys.stdout.write(result.stderr[-4000:])
+	check('the v1 client passes against a v1 service that is no QPM',
+	      result.returncode == 0 and
+	      'COMPAT PLAIN CLIENT PASSED' in result.stdout)
+	code = plain.stop(signal.SIGTERM)
+	check('and that service stops cleanly when told to', code == 0, code)
+	with defw2.Runtime(node_name='compat-smoke') as rt:
+		with defw2.Directory(rt, dirsvc.address) as directory:
+			records = directory.query(
+				service_type='test.compat.plain')
 	check('and it left the directory',
 	      len(records) == 1 and records[0]['state'] == 'DEREGISTERED',
 	      records)

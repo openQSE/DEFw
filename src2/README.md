@@ -348,10 +348,11 @@ what `defw2_event.h` promises.
 
 `defw2-python`, beside the built package, runs v1 Python on v2: a v1
 client as `defw2-python script.py`, and a v1 QPM service module as
-`defw2-python --serve svc_fake_iqm_qpm`. QFw's code runs under it
+`defw2-python --serve svc_fake_iqm_qpm`. A v1 service that is not a QPM is
+served the same way, over an API of its own. QFw's code runs under it
 unchanged, events included. `bindings/python/README.md` says what it
 provides, and `tests/defw2_compat_smoke.py` checks a v1 QPM and a v1 client
-against v1's own answers.
+against v1's own answers, and a v1 service that is not a QPM.
 
 ## What the wire refuses
 

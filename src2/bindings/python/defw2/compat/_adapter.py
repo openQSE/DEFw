@@ -25,6 +25,10 @@ Every other method arrives as a document, and is called with the named
 arguments the caller passed. Only a method that the v1 API class bound to
 that API declares can be called, as QFw's query() names the classes. So
 a caller can reach the QPM's API and nothing else of the object.
+
+A service that is not a QPM is served through the same handler. Its
+bindings are APIs of its own, which _serve names, and have documents and
+nothing typed.
 """
 
 import importlib
@@ -100,10 +104,12 @@ def service_error(exc):
 			    else name)
 
 
-def _api_classes(advertisement):
-	"""The v1 API class for each v2 API, from the bindings a QPM's query()
-	names, as v1's directory record named them."""
+def _api_classes(advertisement, own_apis=None):
+	"""The v1 API class for each v2 API, from the bindings a service's
+	query() names, as v1's directory record named them. own_apis has the
+	v2 API of each binding that is not one of the QPM's."""
 	by_name = {name: api for api, name in QPM_BINDING_NAMES.items()}
+	by_name.update(own_apis or {})
 	classes = {}
 	for binding in advertisement.get('api_bindings', []):
 		api = by_name.get(binding.get('binding_name'))
@@ -122,12 +128,13 @@ class QPMAdapter:
 	again by the next call when making it failed.
 	"""
 
-	def __init__(self, qpm=None, factory=None):
+	def __init__(self, qpm=None, factory=None, own_apis=None):
 		if (qpm is None) == (factory is None):
 			raise ValueError('give it a QPM object or a factory, one of '
 					 'the two')
 		self._qpm = qpm
 		self._factory = factory
+		self._own_apis = dict(own_apis or {})
 		self._lock = threading.Lock()
 		self._signatures = {}
 		self._classes = None
@@ -214,7 +221,8 @@ class QPMAdapter:
 		if self._classes is None:
 			try:
 				advertisement = self._object().query()
-				self._classes = _api_classes(advertisement)
+				self._classes = _api_classes(advertisement,
+							     self._own_apis)
 			except Exception as exc:  # noqa: BLE001
 				raise service_error(exc)
 		return self._classes
@@ -234,7 +242,7 @@ class QPMAdapter:
 	def document(self, api, method, request, traceparent):
 		if not self._declares(api, method):
 			raise ServiceError('not-found',
-					   "this QPM's {} API has no method "
+					   "this service's {} API has no method "
 					   '{}'.format(api, method))
 		return self._call(method, (), dict(request), traceparent)
 
