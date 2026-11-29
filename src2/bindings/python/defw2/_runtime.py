@@ -164,11 +164,17 @@ class Runtime:
 
 	def __init__(self, role='client', address=None, node_name=None,
 		     profile=None, rpc_threads=None, progress_spindown_ms=None,
-		     bulk_pool_mib=None):
+		     bulk_pool_mib=None, progress_timeout_ms=None):
 		"""progress_spindown_ms is how long Margo's progress loop spins
 		after it has handled something. By default a server does not
 		spin and a client keeps Margo's own default, and
 		DEFW2_PROGRESS_SPINDOWN_MS changes that for both.
+
+		progress_timeout_ms is the longest the progress loop waits on
+		the network before it looks again, Margo's own 100 ms by
+		default and DEFW2_PROGRESS_TIMEOUT_MS otherwise. Closing the
+		runtime waits for that look, so a short-lived client sets it
+		lower, at the cost of waking more often while it waits.
 
 		bulk_pool_mib is the most memory, in MiB, the runtime keeps in
 		registered bulk buffers to lend again, 1024 by default and
@@ -196,6 +202,13 @@ class Runtime:
 						 'not {}'.format(spindown))
 			config.has_progress_spindown = True
 			config.progress_spindown_ms = spindown
+		if progress_timeout_ms is not None:
+			bound = int(progress_timeout_ms)
+			if bound < 0:
+				raise ValueError('a progress timeout is 0 ms or '
+						 'more, not {}'.format(bound))
+			config.has_progress_timeout = True
+			config.progress_timeout_ms = bound
 		if bulk_pool_mib is not None:
 			pool = int(bulk_pool_mib)
 			if pool < 0:

@@ -131,7 +131,7 @@ static char *margo_json(const struct defw2_rt *rt, const defw2_config_t *cfg,
 			const char *dir)
 {
 	int spindown = progress_spindown(cfg);
-	char spin[64] = "";
+	char spin[128] = "";
 	char *json;
 
 	if (cfg->margo_config != NULL)
@@ -143,6 +143,11 @@ static char *margo_json(const struct defw2_rt *rt, const defw2_config_t *cfg,
 	if (spindown >= 0)
 		snprintf(spin, sizeof(spin), ",\"progress_spindown_msec\":%d",
 			 spindown);
+	/* Margo's own bound, 100 ms, unless the config gives one. */
+	if (cfg->has_progress_timeout)
+		snprintf(spin + strlen(spin), sizeof(spin) - strlen(spin),
+			 ",\"progress_timeout_ub_msec\":%d",
+			 cfg->progress_timeout_ms);
 	/*
 	 * Margo's own view of every RPC comes from its monitor, which writes
 	 * its statistics beside our spans. Margo 0.24 replaced the

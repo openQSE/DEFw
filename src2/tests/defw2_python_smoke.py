@@ -264,6 +264,25 @@ def check_spindown():
 	check('and refuses one that is not a spindown', refused)
 
 
+def check_progress_timeout():
+	"""A runtime takes the progress timeout it is given, and only one
+	there is. The C runtime test reads what Margo then runs with."""
+	try:
+		with defw2.Runtime(role='client', node_name='py-wait',
+				   progress_timeout_ms=5) as waiting:
+			started = waiting.handle is not None
+	except defw2.DefwError:
+		started = False
+	check('a runtime starts with the progress timeout it is given',
+	      started)
+	try:
+		defw2.Runtime(role='client', progress_timeout_ms=-1)
+		refused = False
+	except ValueError:
+		refused = True
+	check('and refuses one that is not a timeout', refused)
+
+
 def check_bulk_pool():
 	"""A runtime takes the bulk pool budget it is given, and only one
 	there is. The C pool test checks what the pool then does."""
@@ -338,6 +357,7 @@ def main():
 	check_close_does_not_free_under_a_worker()
 	check_host_names_resolve()
 	check_spindown()
+	check_progress_timeout()
 	check_bulk_pool()
 
 	print('PYTHON SMOKE ' + ('FAILED' if failures else 'PASSED'))
