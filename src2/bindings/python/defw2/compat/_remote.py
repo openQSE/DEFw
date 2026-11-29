@@ -6,7 +6,9 @@ typed QPM APIs, taking the arguments by the names the API class declares,
 and builds the v1 answer back from the typed one. Every other method goes
 as a document to the API of the binding the object was connected through,
 with the arguments the caller passed, by name, and its answer is the v1
-answer, as JSON carried it.
+answer, as JSON carried it. A service that is not a QPM has an API of its
+own for each binding. Every method of such an API goes as a document, even
+one that has the name of a typed QPM method.
 
 Fifteen QPM methods go over the typed APIs. The fifteenth,
 register_event_notification, registers this process's sink with the QPM,
@@ -36,7 +38,7 @@ import sys
 import threading
 
 from .._event import EventTarget
-from .._qpm import QPM, QPM_BINDING_NAMES, QPM_COMPLETION
+from .._qpm import QPM, QPM_APIS, QPM_BINDING_NAMES, QPM_COMPLETION
 from .._runtime import DefwError
 from . import _mapping as m
 from . import _state
@@ -195,7 +197,11 @@ def _target(record):
 		timeout_ms = int(defw_common_def.get_rpc_timeout() * 1000)
 		apis = None
 		if v2 is not None and v2.get('address') == address:
-			qpm = QPM.from_record(rt, v2, timeout_ms=timeout_ms)
+			# Every binding of the record, and not the QPM's alone:
+			# a service's own API is called over its own binding.
+			qpm = QPM(rt, timeout_ms=timeout_ms, bindings={
+				b['api_id']: (address, b['provider_id'])
+				for b in v2.get('bindings', [])})
 			apis = {b['binding_name']: b['api_id']
 				for b in v2.get('bindings', [])}
 		else:
@@ -329,14 +335,18 @@ def _named(fn, args, kwargs):
 def invoke(target, owner, fn, args, kwargs, binding_name=None):
 	"""A method call on a remote object, on v2."""
 	name = fn.__name__
-	if name in TYPED:
+	api = target.api(binding_name, owner)
+	# An API of the service's own has no typed methods, whatever its
+	# methods are called.
+	own = api is not None and api not in QPM_APIS
+	if name in TYPED and not own:
 		try:
 			return _typed(target, name, _arguments(fn, args, kwargs))
 		except m.MappingError as error:
 			raise _mapping_error(error) from None
 		except DefwError as error:
 			raise v1_exception(error) from error
-	if name == 'register_event_notification':
+	if name == 'register_event_notification' and not own:
 		try:
 			return _state.events().register_completions(
 				target, _arguments(fn, args, kwargs))
@@ -344,7 +354,6 @@ def invoke(target, owner, fn, args, kwargs, binding_name=None):
 			raise _mapping_error(error) from None
 		except DefwError as error:
 			raise v1_exception(error) from error
-	api = target.api(binding_name, owner)
 	if api is None:
 		raise unsupported(owner, name)
 	try:

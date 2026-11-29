@@ -48,7 +48,7 @@ and runs `ctest`. The job is `.github/workflows/test.yml`.
 ```bash
 defw2-python script.py ARGS            # a client, such as an application
 defw2-python -m module ARGS            # the same, by module name
-defw2-python --serve service_module    # a QPM service module
+defw2-python --serve service_module    # a service module, such as a QPM's
 ```
 
 `defw2-python` runs the active Python interpreter with the module names QFw's

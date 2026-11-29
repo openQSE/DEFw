@@ -1185,7 +1185,7 @@ v1's `defw-python` did:
 
 ```bash
 defw2-python script.py ARGS              # a v1 client, such as an application
-defw2-python --serve svc_fake_iqm_qpm    # a v1 QPM service module
+defw2-python --serve svc_fake_iqm_qpm    # a v1 service module
 ```
 
 The launcher makes the v1 module names importable before the script or the
@@ -1217,6 +1217,14 @@ taken by the names the API class declares. Any other method goes as a
 document to the API of the binding the object was connected through, with
 the arguments the caller passed. `QPMAdapter` calls it on the v1 QPM only
 when the v1 API class for that API declares it.
+
+A v1 service need not be a QPM. `--serve` tells a QPM from its class, one
+that runs circuits, without making an object of it. Any other service is
+asked for its advertisement, and each binding it names becomes an API of
+documents alone, `<service type>.<binding name>`, on a provider of its
+own. The service registers under its own type. The client finds the API
+and its provider in the directory record, as it finds a QPM's. QFw's MPI
+smoke service is one.
 
 A v1 dictionary crosses the typed APIs unchanged. A value moves into a typed
 field only when the trip back gives the same value: a string that is not

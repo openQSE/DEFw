@@ -7,7 +7,7 @@ then runs the script, so QFw's QPM services and its Qiskit backend run on
 v2 without an edit:
 
 	defw2-python script.py ARGS            a v1 client, such as an app
-	defw2-python --serve svc_fake_iqm_qpm  a v1 QPM service module
+	defw2-python --serve svc_fake_iqm_qpm  a v1 service module
 
 The v1 names come from three places.
 
@@ -24,7 +24,9 @@ The v1 names come from three places.
   Those modules were v1's runtime, which is gone.
 
 A remote QPM's fifteen typed methods go over the typed QPM APIs. Any
-other remote method fails, naming the method, until v2 types it. Every
+other remote method goes as a document, to the API of the binding its
+object was connected through. A service that is not a QPM has an API of
+its own for each of its bindings, of documents alone. Every
 compat process listens, and v1's events, a QPM's completions and the
 directory's changes, reach the caller's own queue through one sink.
 _remote has the remote objects, _events the events, and _mapping how a v1

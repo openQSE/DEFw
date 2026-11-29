@@ -278,7 +278,7 @@ which does for v2 what v1's `defw-python` did for v1:
 
 ```bash
 defw2-python test_qiskit_simple.py 4 fake-iqm   # a v1 client
-defw2-python --serve svc_fake_iqm_qpm           # a v1 QPM service module
+defw2-python --serve svc_fake_iqm_qpm           # a v1 service module
 ```
 
 Before anything else loads, it makes the v1 module names importable.
@@ -307,6 +307,16 @@ payload. Every other method goes as a document, with the arguments the
 caller passed, and `QPMAdapter` calls it only when the v1 API class
 declares it. `_mapping.py` says exactly what moves into a typed field and what
 stays in `extra`, and the design document's Python section says why.
+
+A v1 service need not be a QPM. `--serve` tells a QPM from its class: one
+that runs circuits, with `async_run` or `sync_run`. Any other service,
+such as QFw's MPI smoke service, is asked what it advertises from
+`query()`, and each binding it names is an API of the service's own. It
+is served as documents alone, on a provider of its own, as the API
+`<service type>.<binding name>`, and the service is registered under its
+own type with none of the QPM's APIs. Its methods travel as documents
+whatever they are named, and each is called only when the v1 API class
+declares it.
 
 Every compat process listens and serves one sink, as `_events.py`
 describes. A v1 client's `register_event_notification` registers that sink
