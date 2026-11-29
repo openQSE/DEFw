@@ -178,6 +178,25 @@ class QPM:
 			'echo': {'token': token, 'request': request},
 		}
 
+	def evaluate(self, token=None, request=None):
+		"""reserve's dry run, as QFw's QPM answers it: a decision, and
+		no reservation."""
+		if not isinstance(request, dict):
+			raise DEFwExecutionError('an evaluation needs a request')
+		if request.get('workload_kind') == 'refused':
+			raise AdmissionPolicyError('policy refused the workload')
+		return {
+			'status': 'accepted',
+			'request_id': request.get('request_id'),
+			'reservation_id': None,
+			'reason': 'evaluated',
+			'credits_required': 12,
+			'estimated_start_ns': 0,
+			'retry_after_ns': 0,
+			'message': None,
+			'echo': {'token': token, 'request': request},
+		}
+
 	def renew(self, token=None, reservation_id=None, request=None):
 		return {'status': 'accepted', 'reservation_id': reservation_id,
 			'echo': {'token': token, 'request': request}}

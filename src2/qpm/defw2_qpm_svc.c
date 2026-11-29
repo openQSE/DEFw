@@ -1,5 +1,5 @@
 /*
- * The QPM provider: fifteen handlers over three operations tables.
+ * The QPM provider: sixteen handlers over three operations tables.
  *
  * Decoding, the version check, the span and the respond are
  * defw2_typed_serve's. What is left here is each method's conversions: build
@@ -238,16 +238,22 @@ static void serve_get_service_status(struct defw2_served *served, void *in,
 
 /* --- admission ------------------------------------------------------- */
 
-static void serve_reserve(struct defw2_served *served, void *vin, void *vout)
+typedef defw2_rc_t (*reserve_op_t)(void *, defw2_call_t *,
+				   const defw2_qpm_reserve_req_t *,
+				   defw2_qpm_decision_t *);
+
+/* reserve and evaluate, which take the same request. */
+static void serve_reserve_like(struct defw2_served *served,
+			       defw2_qpm_reserve_in_t *in,
+			       defw2_qpm_decision_out_t *out, reserve_op_t op)
 {
 	struct qpm_admission_bound *b =
 		(struct qpm_admission_bound *)served->bound;
-	defw2_qpm_reserve_in_t *in = vin;
 	defw2_qpm_decision_t answer;
 	defw2_qpm_reserve_req_t req;
 	defw2_rc_t rc;
 
-	if (unserved(served, (const void *)b->ops.reserve))
+	if (unserved(served, (const void *)op))
 		return;
 	memset(&answer, 0, sizeof(answer));
 	memset(&req, 0, sizeof(req));
@@ -277,10 +283,25 @@ static void serve_reserve(struct defw2_served *served, void *vin, void *vout)
 	}
 	req.extra = in->extra;
 	call_frame(served, &req, sizeof(req), &answer);
-	rc = QPM_RUN(served, b->ops.reserve, b->ops.ctx, &served->call, &req,
-		     &answer);
+	rc = QPM_RUN(served, op, b->ops.ctx, &served->call, &req, &answer);
 	if (defw2_served_finish(served, rc))
-		decision_to_wire(served, &answer, vout);
+		decision_to_wire(served, &answer, out);
+}
+
+static void serve_reserve(struct defw2_served *served, void *in, void *out)
+{
+	struct qpm_admission_bound *b =
+		(struct qpm_admission_bound *)served->bound;
+
+	serve_reserve_like(served, in, out, b->ops.reserve);
+}
+
+static void serve_evaluate(struct defw2_served *served, void *in, void *out)
+{
+	struct qpm_admission_bound *b =
+		(struct qpm_admission_bound *)served->bound;
+
+	serve_reserve_like(served, in, out, b->ops.evaluate);
 }
 
 static void serve_renew(struct defw2_served *served, void *vin, void *vout)
@@ -579,6 +600,7 @@ DEFW2_QPM_HANDLER(release, defw2_qpm_close_in_t, defw2_qpm_decision_out_t)
 DEFW2_QPM_HANDLER(cancel, defw2_qpm_close_in_t, defw2_qpm_decision_out_t)
 DEFW2_QPM_HANDLER(get_reservation, defw2_qpm_ctx_in_t,
 		  defw2_qpm_reservation_out_t)
+DEFW2_QPM_HANDLER(evaluate, defw2_qpm_reserve_in_t, defw2_qpm_decision_out_t)
 DEFW2_QPM_HANDLER(async_run, defw2_qpm_run_in_t, defw2_qpm_task_out_t)
 DEFW2_QPM_HANDLER(sync_run, defw2_qpm_run_in_t, defw2_qpm_task_out_t)
 DEFW2_QPM_HANDLER(read_cq, defw2_qpm_task_in_t, defw2_qpm_task_out_t)
@@ -624,6 +646,7 @@ defw2_rc_t defw2_qpm_admission_bind(defw2_service_t *svc,
 		DEFW2_QPM_ENTRY(release),
 		DEFW2_QPM_ENTRY(cancel),
 		DEFW2_QPM_ENTRY(get_reservation),
+		DEFW2_QPM_ENTRY(evaluate),
 	};
 	struct qpm_admission_bound *bound;
 

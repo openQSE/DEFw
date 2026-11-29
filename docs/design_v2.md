@@ -704,13 +704,15 @@ MERCURY_GEN_PROC(defw2_status_t,
 
 Each API category from the QFw detailed design is one Mercury provider with
 its own provider identifier and its own set of registered RPC names of the
-form `defw2.<api>.<method>`. The prototype types the hot path.
+form `defw2.<api>.<method>`. The prototype typed the hot path, and
+`evaluate`, the admission dry run a Slurm plugin asks before reserving,
+was typed after it.
 
-| API | Methods typed in the prototype |
+| API | Typed methods |
 | --- | --- |
 | `qfw.dir` | `register_service`, `heartbeat`, `deregister_service`, `resolve_services`, `query_directory`, `get_generation`, `subscribe`, `unsubscribe`, `get_runtime_id` |
 | `qfw.qpm.control` | `is_ready`, `get_service_status` |
-| `qfw.qpm.admission` | `reserve`, `renew`, `release`, `cancel`, `get_reservation` |
+| `qfw.qpm.admission` | `reserve`, `evaluate`, `renew`, `release`, `cancel`, `get_reservation` |
 | `qfw.qpm.execution` | `async_run`, `sync_run`, `read_cq`, `peek_cq`, `task_status`, `cancel_task`, `delete_circuit`, `register_event_notification` |
 | `qfw.echo` | `echo`, `echo_bulk`, used by the benchmarks |
 
@@ -828,7 +830,7 @@ the provider refuses it before the service sees it.
 The QPM has six APIs. Control, admission and execution have typed methods,
 and their other methods are documents. Admission policy, scheduler and
 telemetry are documents alone, each on a provider of its own, 6, 7 and 8, so
-a slow telemetry query never holds up control. That is how the 31 QPM
+a slow telemetry query never holds up control. That is how the 30 QPM
 methods v2 has not typed run. A method can be typed later without touching
 the document path.
 
@@ -1212,7 +1214,7 @@ side, `defw.connect_to_binding` returns QFw's own API classes, such as
 come from a directory record, so it imports the module only from the
 directories `DEFW_EXTERNAL_SERVICE_APIS_PATH` names, where QFw's API modules
 are, and makes only a `BaseRemote` from it. A call to one of the
-fifteen typed QPM methods goes over the typed APIs, with its arguments
+sixteen typed QPM methods goes over the typed APIs, with its arguments
 taken by the names the API class declares. Any other method goes as a
 document to the API of the binding the object was connected through, with
 the arguments the caller passed. `QPMAdapter` calls it on the v1 QPM only

@@ -431,7 +431,8 @@ def run_request(info, reservation_id=None, token=None, timeout=None,
 
 
 def reserve_request(token=None, request=None):
-	"""A v1 reserve call as defw2.QPM.reserve keyword arguments."""
+	"""A v1 reserve or evaluate call as keyword arguments for
+	defw2.QPM.reserve or evaluate, which take the same request."""
 	call = {'token': context_token(token)}
 	if request is None:
 		return call
@@ -572,7 +573,8 @@ def _is_circuit_stub(value):
 
 
 def reserve_from_typed(request):
-	"""The request dict of a v1 reserve call, from a typed one."""
+	"""The request dict of a v1 reserve or evaluate call, from a typed
+	one."""
 	values = _extra_object(request, 'a reservation')
 	typed = any(present(field, getattr(request, key))
 		    for key, field in RESERVE_FIELDS) or \
