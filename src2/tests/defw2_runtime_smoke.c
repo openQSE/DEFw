@@ -2,12 +2,14 @@
  * Does the runtime come up and go down cleanly?
  *
  * The test joins as a client and as a server, checks that each has an
- * identity and a usable address, and finalizes. It uses na+sm, so it needs
+ * identity and a usable address, and finalizes, and that a client
+ * finalizes at once. It uses na+sm, so it needs
  * no network and no port and says nothing about the machine it runs on.
  */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include <defw2/defw2.h>
 #include <margo.h>
@@ -135,6 +137,54 @@ static int spindown(void)
 	return failures;
 }
 
+static double mono_ms(void)
+{
+	struct timespec ts;
+
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	return ts.tv_sec * 1e3 + ts.tv_nsec / 1e6;
+}
+
+/* How long defw2_finalize took for a runtime that did nothing. */
+static double finalize_ms(defw2_role_t role)
+{
+	defw2_config_t cfg;
+	defw2_rt_t *rt = NULL;
+	double t0;
+
+	if (defw2_config_from_env(&cfg) != DEFW2_OK)
+		return -1;
+	cfg.role = role;
+	if (defw2_init(&cfg, &rt) != DEFW2_OK)
+		return -1;
+	t0 = mono_ms();
+	defw2_finalize(rt);
+	return mono_ms() - t0;
+}
+
+/*
+ * A short-lived client, such as one Slurm runs for each step of a job,
+ * pays for finalize every time. Margo's streams each waited up to 100 ms
+ * to notice they were being joined, so a client that did nothing took
+ * 100 ms to finalize and a server 300. Now a client finalizes at once. The
+ * best of three is checked, so one slow run on a busy machine does not
+ * fail it, and the bound is half the old wait.
+ */
+static int finalize_time(void)
+{
+	double best = -1;
+	int i;
+
+	for (i = 0; i < 3; i++) {
+		double ms = finalize_ms(DEFW2_ROLE_CLIENT);
+
+		if (ms >= 0 && (best < 0 || ms < best))
+			best = ms;
+	}
+	printf("  a client finalized in %.1f ms\n", best);
+	return check("a client finalizes at once", best >= 0 && best < 50);
+}
+
 static int status_helpers(void)
 {
 	defw2_status_t status = {
@@ -167,6 +217,7 @@ int main(void)
 	failures += round_trip(DEFW2_ROLE_CLIENT, "client");
 	failures += round_trip(DEFW2_ROLE_SERVER, "server");
 	failures += spindown();
+	failures += finalize_time();
 	failures += status_helpers();
 
 	printf("%s\n", failures ? "SMOKE FAILED" : "SMOKE PASSED");

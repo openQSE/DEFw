@@ -26,6 +26,9 @@
 /* How long finalize waits for Margo's last handler before giving up. */
 #define DEFW2_FINALIZE_WAIT_MS	30000
 
+/* The most pools finalize wakes on one execution stream. */
+#define DEFW2_STREAM_POOLS_MAX	16
+
 static char *read_file(const struct defw2_rt *rt, const char *path)
 {
 	long size;
@@ -344,6 +347,79 @@ static bool margo_done(struct defw2_rt *rt)
 	return done;
 }
 
+/* Runs once in each stream's pool, which is what ends the stream's wait. */
+static void wake(void *arg)
+{
+	(void)arg;
+}
+
+/*
+ * Ask each of Margo's execution streams to stop, and wake it, so that they
+ * all stop at once.
+ *
+ * margo_instance_release joins Margo's streams one after another, and a
+ * join only sets a request on the stream's scheduler. Margo's schedulers
+ * are Argobots' basic_wait, which waits on an empty pool for up to 0.1 s at
+ * a time and reads the request only between waits. So each join waited for
+ * its stream's next timeout: about 100 ms a stream, which is 100 ms for a
+ * client's one stream and 300 ms for a server's three, however little the
+ * process did. Margo is done by now and no handler is left, so every stream
+ * is idle. A stream told to finish stops once its pools are empty, and
+ * something pushed into a pool ends the wait at once. The joins then find
+ * the streams stopped. A stream that misses the wake, by taking the push
+ * before it waits, stops at its next timeout, as it did before.
+ *
+ * The primary stream is the caller's own, and Margo does not join it.
+ */
+static ABT_sched stream_sched(struct defw2_rt *rt, size_t i)
+{
+	struct margo_xstream_info stream;
+	ABT_bool primary = ABT_TRUE;
+	ABT_sched sched = ABT_SCHED_NULL;
+
+	if (margo_find_xstream_by_index(rt->mid, (uint32_t)i, &stream) !=
+		    HG_SUCCESS ||
+	    ABT_xstream_is_primary(stream.xstream, &primary) != ABT_SUCCESS ||
+	    primary ||
+	    ABT_xstream_get_main_sched(stream.xstream, &sched) != ABT_SUCCESS)
+		return ABT_SCHED_NULL;
+	return sched;
+}
+
+static void streams_finish(struct defw2_rt *rt)
+{
+	size_t i, count = margo_get_num_xstreams(rt->mid);
+
+	/*
+	 * Every stream is told first and woken after, because streams can
+	 * share a pool, as a server's handler streams do: a stream woken
+	 * before the others were told would take their wakes.
+	 */
+	for (i = 0; i < count; i++) {
+		ABT_sched sched = stream_sched(rt, i);
+
+		if (sched != ABT_SCHED_NULL)
+			ABT_sched_finish(sched);
+	}
+	for (i = 0; i < count; i++) {
+		ABT_pool pools[DEFW2_STREAM_POOLS_MAX];
+		ABT_sched sched = stream_sched(rt, i);
+		int n = 0, p;
+
+		if (sched == ABT_SCHED_NULL ||
+		    ABT_sched_get_num_pools(sched, &n) != ABT_SUCCESS)
+			continue;
+		if (n > DEFW2_STREAM_POOLS_MAX)
+			n = DEFW2_STREAM_POOLS_MAX;
+		if (n < 1 || ABT_sched_get_pools(sched, n, 0, pools) !=
+			     ABT_SUCCESS)
+			continue;
+		for (p = 0; p < n; p++)
+			ABT_thread_create(pools[p], wake, NULL,
+					  ABT_THREAD_ATTR_NULL, NULL);
+	}
+}
+
 void defw2_finalize(defw2_rt_t *rt)
 {
 	int i;
@@ -381,6 +457,7 @@ void defw2_finalize(defw2_rt_t *rt)
 	/* No handler is left to return a buffer, and Margo can still free
 	 * the handles until the instance is released. */
 	defw2_bulk_pool_drain(rt);
+	streams_finish(rt);
 	margo_instance_release(rt->mid);
 	rt->mid = MARGO_INSTANCE_NULL;
 	defw2_telemetry_free(rt);
