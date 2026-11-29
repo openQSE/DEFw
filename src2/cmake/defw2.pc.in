@@ -1,0 +1,18 @@
+# libdefw2 for pkg-config. The prefix is found from where this file is, so
+# an install that moves keeps working.
+#
+# libdefw2 is a shared library that reaches Margo, Mercury, Argobots and
+# libfabric through its own RPATH, and its headers include none of them, so
+# nothing else is required. Naming Margo here would make pkg-config ask for
+# Mochi's own .pc files even for the compile flags.
+prefix=@DEFW2_PC_PREFIX@
+exec_prefix=${prefix}
+libdir=@DEFW2_PC_LIBDIR@
+includedir=@DEFW2_PC_INCLUDEDIR@
+
+Name: defw2
+Description: DEFw v2, the C runtime QFw's services are called over
+URL: https://github.com/openQSE/DEFw
+Version: @DEFw_VERSION@
+Libs: -L${libdir} -ldefw2
+Cflags: -I${includedir}

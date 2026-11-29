@@ -59,9 +59,12 @@ target_compile_options(defw2
 		-Wextra
 		-fPIC)
 
+# Margo is public in the build tree only, where the tests include the
+# internal headers that use it. The public headers use none of it, so an
+# installed libdefw2 asks nothing of a consumer.
 target_link_libraries(defw2
 	PUBLIC
-		PkgConfig::MARGO
+		$<BUILD_INTERFACE:PkgConfig::MARGO>
 	PRIVATE
 		PkgConfig::ARGOBOTS
 		Threads::Threads
@@ -116,11 +119,56 @@ add_executable(defw2-spank-flow examples/defw2_spank_flow.c)
 target_link_libraries(defw2-spank-flow PRIVATE defw2)
 target_compile_options(defw2-spank-flow PRIVATE -Wall -Wextra)
 
-install(TARGETS defw2 defw2-echo defw2-dirsvc defw2-bench
-	RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
+install(TARGETS defw2 EXPORT defw2Targets
 	LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}")
+install(TARGETS defw2-echo defw2-dirsvc defw2-bench
+	RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
 install(DIRECTORY include/defw2
 	DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
+
+# What a C consumer finds libdefw2 with: defw2.pc for pkg-config, and a
+# CMake package with the target defw2::defw2. Both find the install from
+# where they are, so an install that moves, such as one inside QFw's
+# prefix, keeps working.
+include(CMakePackageConfigHelpers)
+set(DEFW2_CMAKE_DIR "${CMAKE_INSTALL_LIBDIR}/cmake/defw2")
+# A directory given as an absolute path stays where it was given, and
+# then so does the prefix.
+if(IS_ABSOLUTE "${CMAKE_INSTALL_LIBDIR}")
+	set(DEFW2_PC_PREFIX "${CMAKE_INSTALL_PREFIX}")
+else()
+	file(RELATIVE_PATH DEFW2_PC_UP
+		"${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_LIBDIR}/pkgconfig"
+		"${CMAKE_INSTALL_PREFIX}")
+	string(REGEX REPLACE "/$" "" DEFW2_PC_UP "${DEFW2_PC_UP}")
+	set(DEFW2_PC_PREFIX "\${pcfiledir}/${DEFW2_PC_UP}")
+endif()
+foreach(dir LIBDIR INCLUDEDIR)
+	if(IS_ABSOLUTE "${CMAKE_INSTALL_${dir}}")
+		set(DEFW2_PC_${dir} "${CMAKE_INSTALL_${dir}}")
+	else()
+		set(DEFW2_PC_${dir} "\${prefix}/${CMAKE_INSTALL_${dir}}")
+	endif()
+endforeach()
+configure_file(cmake/defw2.pc.in "${CMAKE_CURRENT_BINARY_DIR}/defw2.pc"
+	@ONLY)
+configure_package_config_file(cmake/defw2Config.cmake.in
+	"${CMAKE_CURRENT_BINARY_DIR}/defw2Config.cmake"
+	INSTALL_DESTINATION "${DEFW2_CMAKE_DIR}")
+# DEFw is 0.x, so a minor version may break what the one before it built.
+write_basic_package_version_file(
+	"${CMAKE_CURRENT_BINARY_DIR}/defw2ConfigVersion.cmake"
+	VERSION "${DEFw_VERSION}"
+	COMPATIBILITY SameMinorVersion)
+install(FILES "${CMAKE_CURRENT_BINARY_DIR}/defw2.pc"
+	DESTINATION "${CMAKE_INSTALL_LIBDIR}/pkgconfig")
+install(EXPORT defw2Targets
+	NAMESPACE defw2::
+	DESTINATION "${DEFW2_CMAKE_DIR}")
+install(FILES
+	"${CMAKE_CURRENT_BINARY_DIR}/defw2Config.cmake"
+	"${CMAKE_CURRENT_BINARY_DIR}/defw2ConfigVersion.cmake"
+	DESTINATION "${DEFW2_CMAKE_DIR}")
 
 # The Python binding, built when cffi is there to build it. Everything
 # below is skipped without it, so a C-only build needs no Python at all.
@@ -375,6 +423,19 @@ if(BUILD_TESTING)
 		add_test(NAME defw2_loc_check
 			COMMAND "${Python3_EXECUTABLE}"
 				"${CMAKE_CURRENT_SOURCE_DIR}/tests/defw2_loc_check.py")
+
+		# A project outside DEFw finds an install of it, moved, with
+		# pkg-config and with CMake.
+		add_test(NAME defw2_package_check
+			COMMAND "${Python3_EXECUTABLE}"
+				"${CMAKE_CURRENT_SOURCE_DIR}/tests/defw2_package_check.py"
+				--build "${CMAKE_CURRENT_BINARY_DIR}"
+				--cmake "${CMAKE_COMMAND}"
+				--cc "${CMAKE_C_COMPILER}"
+				--pkg-config "${PKG_CONFIG_EXECUTABLE}")
+		set_tests_properties(defw2_package_check
+			PROPERTIES
+				ENVIRONMENT "DEFW2_ADDRESS=na+sm://")
 	else()
 		message(STATUS "DEFw v2: no python3, skipping defw2_otlp_check")
 	endif()
