@@ -1,0 +1,10 @@
+# libdefw2 for find_package(defw2), as the target defw2::defw2. Every path
+# is relative to this file, so an install that moves keeps working.
+#
+# libdefw2 is a shared library that reaches Margo, Mercury, Argobots and
+# libfabric through its own RPATH, and its headers include none of them, so
+# the target needs nothing else.
+@PACKAGE_INIT@
+
+include("${CMAKE_CURRENT_LIST_DIR}/defw2Targets.cmake")
+check_required_components(defw2)

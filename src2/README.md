@@ -50,7 +50,8 @@ Outside that image, point `PKG_CONFIG_PATH` at whatever provides Margo and
 builds Margo and what it needs into a prefix of your choice, and is what CI
 uses.
 
-`cmake --install build` installs `libdefw2`, the headers, `defw2-dirsvc`,
+`cmake --install build` installs `libdefw2`, the headers, `defw2.pc`, a
+CMake package for `find_package(defw2)`, `defw2-dirsvc`,
 `defw2-echo`, `defw2-bench`, the `defw2` package under
 `DEFW2_PYTHON_INSTALL_DIR` (the prefix's `lib/pythonX.Y/site-packages` by
 default) and `defw2-python`. An install runs with nothing on
@@ -64,6 +65,35 @@ it to that.
 Build trees are not relocatable: a configured `build/` holds absolute
 paths, so copying a source tree that contains one and building in the copy
 writes back into the original. Configure a fresh one instead.
+
+### Using libdefw2 from another project
+
+An install has `defw2.pc` for pkg-config, under the library directory's
+`pkgconfig`, and a CMake package that gives the target `defw2::defw2`,
+under its `cmake/defw2`. Both find the install from where they are, so
+they work in DEFw's own prefix, in QFw's, where DEFw installs into `lib`,
+and in either moved somewhere else.
+
+```bash
+export PKG_CONFIG_PATH=<prefix>/lib/pkgconfig
+cc probe.c $(pkg-config --cflags --libs defw2) \
+	-Wl,-rpath,$(pkg-config --variable=libdir defw2)
+```
+
+```cmake
+find_package(defw2 0.1 REQUIRED)	# with CMAKE_PREFIX_PATH=<prefix>
+target_link_libraries(probe PRIVATE defw2::defw2)
+```
+
+`pkg_check_modules(DEFW2 REQUIRED IMPORTED_TARGET defw2)` works too.
+Neither names Margo, Mercury, Argobots or libfabric. libdefw2 is a shared
+library that reaches them through its own RPATH, and the public headers
+include none of them, so a consumer needs no path to Mochi. The consumer
+does need to find libdefw2 itself when it runs: by an RPATH of its own, as
+above. CMake gives a program in its build tree one, and an installed
+program needs its own `INSTALL_RPATH`.
+`tests/defw2_package_check.py` installs DEFw, moves the install, and
+builds and runs a program against it all three ways.
 
 ## Trying it
 
