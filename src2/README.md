@@ -463,6 +463,7 @@ section. The names v2 adds:
 | `DEFW2_PROFILE` | off | Turns on Margo profiling and diagnostics |
 | `DEFW2_RPC_THREADS` | 2 for a server, 0 for a client | Handler execution streams |
 | `DEFW2_PROGRESS_SPINDOWN_MS` | 0 for a server, Margo's own 10 for a client | How long Margo's progress loop spins after it has handled something before it waits again. See below |
+| `DEFW2_PROGRESS_TIMEOUT_MS` | Margo's own 100 | The longest Margo's progress loop waits on the network before it looks again. A short-lived client sets it lower. See below |
 | `DEFW2_BULK_POOL_MIB` | 1024 | The most memory, in MiB, a runtime keeps in registered bulk buffers to lend again. 0 keeps none. See below |
 | `DEFW2_TELEMETRY_DIR` | `DEFW_LOG_DIR` | Where the OTLP files go |
 | `DEFW2_MARGO_MONITOR` | off | Margo's own statistics. Needs Margo 0.24.3 or later, see above |
@@ -504,6 +505,22 @@ spinning, and a quarter of a millisecond without. So a server spins for
 `progress_spindown_ms` for a `defw2.Runtime`. A site's own Margo
 configuration, `DEFW2_MARGO_CONFIG`, is used as written, so it sets
 `progress_spindown_msec` itself.
+
+**A short-lived client finalizes quickly.** A client that Slurm starts for
+one step of a job pays for `defw2_finalize` every time. Two waits made that
+cost about 200 ms in a client that had made one call. Margo joins its
+execution streams one by one, and each noticed the join only when its
+scheduler's 0.1 s wait on an empty pool ended. `defw2_finalize` now asks
+every stream to finish and wakes it first, so that part is gone, and a
+client that made no call finalizes in about a millisecond. The other wait
+is the progress loop's own: finalize waits for it to look up from the
+network, and when the last call has just ended it has just begun a wait of
+up to 100 ms. `DEFW2_PROGRESS_TIMEOUT_MS`, or `progress_timeout_ms` for a
+`defw2.Runtime`, sets that bound. At 10 ms a client finalized 11 ms after
+its call rather than 109. It is not the default, because the loop also
+wakes that often while a process waits: an idle client spent about 1% of a
+CPU at 10 ms, against 0.05% at Margo's 100. A process that stays up keeps
+Margo's bound.
 
 **A runtime keeps its bulk buffers.** A handler that pulls a payload, as the
 echo service does for W3, borrows a registered buffer from its runtime's

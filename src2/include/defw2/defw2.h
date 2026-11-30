@@ -76,6 +76,18 @@ typedef struct {
 	bool			has_progress_spindown;
 	int			progress_spindown_ms;
 	/*
+	 * DEFW2_PROGRESS_TIMEOUT_MS: the longest Margo's progress loop waits
+	 * on the network before it looks again, when has_progress_timeout
+	 * says so. Otherwise Margo's own 100 ms. defw2_finalize waits for that
+	 * look, so a client that finalizes right after its last call waits
+	 * up to this long. A short-lived client sets it lower. A process that
+	 * stays up does not, because the loop then wakes that much more often
+	 * while it waits: at 10 ms an idle client spent about 1% of a CPU,
+	 * against 0.05% at 100 ms.
+	 */
+	bool			has_progress_timeout;
+	int			progress_timeout_ms;
+	/*
 	 * DEFW2_BULK_POOL_MIB: the most memory, in MiB, the runtime keeps in
 	 * registered bulk buffers to lend again, when has_bulk_pool_mib says
 	 * so. Otherwise 1024. With 0 it keeps none, and every bulk buffer is

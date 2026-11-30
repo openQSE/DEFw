@@ -170,6 +170,20 @@ defw2_rc_t defw2_config_from_env(defw2_config_t *cfg)
 	if (!cfg->has_progress_spindown)
 		cfg->progress_spindown_ms = 0;
 
+	/* Unset leaves Margo's own bound. */
+	rc = env_int("DEFW2_PROGRESS_TIMEOUT_MS", -1,
+		     &cfg->progress_timeout_ms);
+	if (rc != DEFW2_OK) {
+		defw2_log(NULL, DEFW2_LOG_ERROR,
+			  "DEFW2_PROGRESS_TIMEOUT_MS is not a count of "
+			  "milliseconds: %s",
+			  getenv("DEFW2_PROGRESS_TIMEOUT_MS"));
+		return rc;
+	}
+	cfg->has_progress_timeout = cfg->progress_timeout_ms >= 0;
+	if (!cfg->has_progress_timeout)
+		cfg->progress_timeout_ms = 0;
+
 	/* Unset leaves the runtime's default, DEFW2_BULK_POOL_DEFAULT_MIB. */
 	rc = env_int("DEFW2_BULK_POOL_MIB", -1, &cfg->bulk_pool_mib);
 	if (rc != DEFW2_OK) {

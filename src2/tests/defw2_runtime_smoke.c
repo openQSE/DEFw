@@ -2,14 +2,17 @@
  * Does the runtime come up and go down cleanly?
  *
  * The test joins as a client and as a server, checks that each has an
- * identity and a usable address, and finalizes. It uses na+sm, so it needs
+ * identity and a usable address, and finalizes, and that a client
+ * finalizes at once. It uses na+sm, so it needs
  * no network and no port and says nothing about the machine it runs on.
  */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include <defw2/defw2.h>
+#include <defw2/defw2_echo.h>
 #include <margo.h>
 
 #include "defw2_internal.h"	/* the Margo instance, to read its config */
@@ -67,21 +70,26 @@ static int round_trip(defw2_role_t role, const char *label)
 }
 
 /*
- * How long a runtime's progress loop spins, as the configuration Margo
- * runs with says, or -1 when it does not say.
+ * A number in the configuration Margo runs with, such as how long its
+ * progress loop spins, or -1 when it does not say.
  */
-static long spindown_of(defw2_rt_t *rt)
+static long margo_value(defw2_rt_t *rt, const char *key)
 {
 	char *json = margo_get_config(rt->mid);
 	const char *at = NULL;
 	long ms = -1;
 
 	if (json != NULL)
-		at = strstr(json, "\"progress_spindown_msec\"");
+		at = strstr(json, key);
 	if (at != NULL && (at = strchr(at, ':')) != NULL)
 		ms = strtol(at + 1, NULL, 10);
 	free(json);
 	return ms;
+}
+
+static long spindown_of(defw2_rt_t *rt)
+{
+	return margo_value(rt, "\"progress_spindown_msec\"");
 }
 
 /* A runtime of role from the environment, and its spindown. */
@@ -135,6 +143,177 @@ static int spindown(void)
 	return failures;
 }
 
+/* A client's progress timeout, as Margo runs with it. */
+static long progress_timeout_for(int set_ms)
+{
+	defw2_config_t cfg;
+	defw2_rt_t *rt = NULL;
+	long ms = -2;
+
+	if (defw2_config_from_env(&cfg) != DEFW2_OK)
+		return -3;
+	cfg.role = DEFW2_ROLE_CLIENT;
+	if (set_ms >= 0) {
+		cfg.has_progress_timeout = true;
+		cfg.progress_timeout_ms = set_ms;
+	}
+	if (defw2_init(&cfg, &rt) == DEFW2_OK) {
+		ms = margo_value(rt, "\"progress_timeout_ub_msec\"");
+		defw2_finalize(rt);
+	}
+	return ms;
+}
+
+/*
+ * Margo waits on the network for up to 100 ms at a time unless told
+ * otherwise. DEFW2_PROGRESS_TIMEOUT_MS tells it, and so does the config's
+ * own field, for one runtime.
+ */
+static int progress_timeout(void)
+{
+	defw2_config_t cfg;
+	int failures = 0;
+
+	unsetenv("DEFW2_PROGRESS_TIMEOUT_MS");
+	failures += check("a runtime keeps Margo's progress timeout",
+			  progress_timeout_for(-1) == 100);
+	failures += check("or takes the one it is given",
+			  progress_timeout_for(7) == 7);
+	setenv("DEFW2_PROGRESS_TIMEOUT_MS", "3", 1);
+	failures += check("DEFW2_PROGRESS_TIMEOUT_MS sets it",
+			  progress_timeout_for(-1) == 3);
+	setenv("DEFW2_PROGRESS_TIMEOUT_MS", "-1", 1);
+	failures += check("and refuses one that is not one",
+			  defw2_config_from_env(&cfg) == DEFW2_ERR_CONFIG);
+	unsetenv("DEFW2_PROGRESS_TIMEOUT_MS");
+	return failures;
+}
+
+static double mono_ms(void)
+{
+	struct timespec ts;
+
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	return ts.tv_sec * 1e3 + ts.tv_nsec / 1e6;
+}
+
+/* How long defw2_finalize took for a runtime that did nothing. */
+static double finalize_ms(defw2_role_t role)
+{
+	defw2_config_t cfg;
+	defw2_rt_t *rt = NULL;
+	double t0;
+
+	if (defw2_config_from_env(&cfg) != DEFW2_OK)
+		return -1;
+	cfg.role = role;
+	if (defw2_init(&cfg, &rt) != DEFW2_OK)
+		return -1;
+	t0 = mono_ms();
+	defw2_finalize(rt);
+	return mono_ms() - t0;
+}
+
+/*
+ * A short-lived client, such as one Slurm runs for each step of a job,
+ * pays for finalize every time. Margo's streams each waited up to 100 ms
+ * to notice they were being joined, so a client that did nothing took
+ * 100 ms to finalize and a server 300. Now a client finalizes at once. The
+ * best of three is checked, so one slow run on a busy machine does not
+ * fail it, and the bound is half the old wait.
+ */
+static int finalize_time(void)
+{
+	double best = -1;
+	int i;
+
+	for (i = 0; i < 3; i++) {
+		double ms = finalize_ms(DEFW2_ROLE_CLIENT);
+
+		if (ms >= 0 && (best < 0 || ms < best))
+			best = ms;
+	}
+	printf("  a client finalized in %.1f ms\n", best);
+	return check("a client finalizes at once", best >= 0 && best < 50);
+}
+
+/*
+ * How long a client took to finalize right after a call, with the progress
+ * timeout given, or Margo's own when it is negative. Its progress loop is
+ * then waiting on the network, and finalize waits for it to look again.
+ */
+static double finalize_after_call_ms(const char *server, int timeout_ms)
+{
+	defw2_call_opts_t opts = { .timeout_ms = 5000 };
+	defw2_buffer_t reply = { 0 };
+	defw2_status_t status = { 0 };
+	defw2_binding_t *echo = NULL;
+	defw2_config_t cfg;
+	defw2_rt_t *rt = NULL;
+	defw2_rc_t rc = DEFW2_ERR_INVALID;
+	double t0;
+
+	if (defw2_config_from_env(&cfg) != DEFW2_OK)
+		return -1;
+	cfg.role = DEFW2_ROLE_CLIENT;
+	if (timeout_ms >= 0) {
+		cfg.has_progress_timeout = true;
+		cfg.progress_timeout_ms = timeout_ms;
+	}
+	if (defw2_init(&cfg, &rt) != DEFW2_OK)
+		return -1;
+	if (defw2_binding_create(rt, server, DEFW2_PROVIDER_ECHO, &echo) ==
+	    DEFW2_OK)
+		rc = defw2_echo(echo, "hello", 5, &opts, &reply, &status);
+	defw2_buffer_free(&reply);
+	defw2_status_free(&status);
+	defw2_binding_free(echo);
+	t0 = mono_ms();
+	defw2_finalize(rt);
+	return rc == DEFW2_OK ? mono_ms() - t0 : -1;
+}
+
+/*
+ * A client that finalizes right after its last call, as a short-lived one
+ * does, waits for its progress loop: up to 100 ms with Margo's own
+ * timeout, and no longer than the timeout it is given.
+ */
+static int finalize_after_call(void)
+{
+	defw2_service_t *svc = NULL;
+	defw2_config_t cfg;
+	defw2_rt_t *rt = NULL;
+	double best = -1, plain;
+	int failures = 0, i;
+
+	if (defw2_config_from_env(&cfg) != DEFW2_OK)
+		return check("a server for the call", false);
+	cfg.role = DEFW2_ROLE_SERVER;
+	if (defw2_init(&cfg, &rt) != DEFW2_OK ||
+	    defw2_service_create(rt, "echo-finalize", DEFW2_API_ECHO,
+				 DEFW2_PROVIDER_ECHO, &svc) != DEFW2_OK ||
+	    defw2_echo_bind(svc, NULL) != DEFW2_OK) {
+		defw2_finalize(rt);
+		return check("a server for the call", false);
+	}
+	plain = finalize_after_call_ms(defw2_address(rt), -1);
+	for (i = 0; i < 3; i++) {
+		double ms = finalize_after_call_ms(defw2_address(rt), 10);
+
+		if (ms >= 0 && (best < 0 || ms < best))
+			best = ms;
+	}
+	printf("  after a call a client finalized in %.1f ms, and in %.1f "
+	       "ms with a 10 ms progress timeout\n", plain, best);
+	failures += check("a client calls and finalizes", plain >= 0);
+	failures += check("and a progress timeout bounds the wait",
+			  best >= 0 && best < 50);
+	defw2_service_shutdown(svc);
+	defw2_service_destroy(svc);
+	defw2_finalize(rt);
+	return failures;
+}
+
 static int status_helpers(void)
 {
 	defw2_status_t status = {
@@ -167,6 +346,9 @@ int main(void)
 	failures += round_trip(DEFW2_ROLE_CLIENT, "client");
 	failures += round_trip(DEFW2_ROLE_SERVER, "server");
 	failures += spindown();
+	failures += finalize_time();
+	failures += progress_timeout();
+	failures += finalize_after_call();
 	failures += status_helpers();
 
 	printf("%s\n", failures ? "SMOKE FAILED" : "SMOKE PASSED");
