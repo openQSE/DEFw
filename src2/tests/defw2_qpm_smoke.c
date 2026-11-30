@@ -1,5 +1,5 @@
 /*
- * Do the QPM's fifteen methods survive the wire?
+ * Do the QPM's sixteen methods survive the wire?
  *
  * One process, two runtimes over na+sm: a fake QPM serving all three APIs on
  * their default providers, and a client that calls every method. The fake
@@ -269,6 +269,24 @@ static defw2_rc_t fake_reserve(void *ctx, defw2_call_t *call,
 	out->reason = "accepted";
 	out->reason_code = 1;
 	out->retry_after_ns = 42;
+	out->extra = FP(call, fp_reserve, req);
+	return DEFW2_OK;
+}
+
+/*
+ * The dry run answers apart from reserve, so a call that reached the other
+ * method shows.
+ */
+static defw2_rc_t fake_evaluate(void *ctx, defw2_call_t *call,
+				const defw2_qpm_reserve_req_t *req,
+				defw2_qpm_decision_t *out)
+{
+	(void)ctx;
+	out->decision = DEFW2_QPM_DECISION_DELAYED;
+	out->request_id = req->request_id;
+	out->reason = "evaluated";
+	out->reason_code = 2;
+	out->retry_after_ns = 7;
 	out->extra = FP(call, fp_reserve, req);
 	return DEFW2_OK;
 }
@@ -735,6 +753,21 @@ static void admission_calls(defw2_binding_t *admission)
 	      decision.extra != NULL && eq(decision.extra, expect));
 	defw2_qpm_decision_free(&decision);
 
+	check("evaluate answers",
+	      defw2_qpm_evaluate(admission, &reserve, &opts, &decision,
+				 &status) == DEFW2_OK &&
+	      status.code == DEFW2_OK);
+	check("evaluate's decision crosses the wire, with no reservation",
+	      decision.decision != NULL &&
+	      eq(decision.decision, DEFW2_QPM_DECISION_DELAYED) &&
+	      decision.reservation_id == 0 &&
+	      decision.request_id == reserve.request_id &&
+	      decision.reason != NULL && eq(decision.reason, "evaluated") &&
+	      decision.reason_code == 2 && decision.retry_after_ns == 7);
+	check("and every field of the request arrived, as reserve's did",
+	      decision.extra != NULL && eq(decision.extra, expect));
+	defw2_qpm_decision_free(&decision);
+
 	check("an unserved method is not found",
 	      defw2_qpm_renew(admission, &renew, &opts, &decision,
 			      &status) == DEFW2_OK &&
@@ -1134,6 +1167,7 @@ int main(int argc, char **argv)
 	};
 	static const defw2_qpm_admission_ops_t admission_ops = {
 		.reserve = fake_reserve,
+		.evaluate = fake_evaluate,
 		.release = fake_release,
 		.cancel = fake_cancel,
 		.get_reservation = fake_get_reservation,

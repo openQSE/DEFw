@@ -99,7 +99,7 @@ comparison reads is `defw2-bench`, under `bench/`.
 | `bindings/python/` | The `defw2` package, built with cffi. See its own README |
 | `tests/` | C tests, which run over `na+sm`, so they need no network, and the Python checker that reads the OTLP files back |
 | `bench/` | The benchmarks and the line counter |
-| `examples/` | `defw2-spank-flow`, the Slurm plugin's reserve and release in C |
+| `examples/` | `defw2-spank-flow`, the Slurm plugin's evaluate, reserve and release in C |
 
 ## Calling and serving
 
@@ -141,7 +141,8 @@ Mercury out of the public headers. The header, including the caller's
 ## The QPM APIs
 
 `defw2_qpm.h` types the QPM hot path, so a C caller such as the Slurm plugin
-can reserve, run and collect without an interpreter in its process. Each of
+can evaluate, reserve, run and collect without an interpreter in its
+process. Each of
 `qfw.qpm.control`, `qfw.qpm.admission` and `qfw.qpm.execution` is its own
 provider, 2, 3 and 4 by default, so a service answers `is_ready` while its
 execution queue is full.
@@ -189,19 +190,23 @@ C and Python in either direction. `defw2_qpm_smoke --serve` and
 the C checks and the Python checks pass against both.
 
 `examples/defw2_spank_flow.c` is what the Slurm plugin would do with these
-calls. QFw's plugin has a gateway reserve and release for it today, over
-QSGP and in Python. The example finds the QPM in the directory, checks it
-is ready, reserves, and later releases, each step a process of its own as
-each is a callback of its own in the plugin:
+calls. QFw's plugin has a gateway evaluate, reserve and release for it
+today, over QSGP and in Python. The example finds the QPM in the directory,
+checks it is ready, evaluates before nodes are given to the job, reserves
+once they are, and later releases, each step a process of its own as each
+is a callback of its own in the plugin:
 
 ```bash
 export DEFW2_DIRSVC=<the directory's address>
+defw2-spank-flow evaluate <service_id> <job_id> <user> 4 1024
 rid=$(defw2-spank-flow reserve <service_id> <job_id> <user> 4 1024)
 defw2-spank-flow release <service_id> "$rid"
 ```
 
-It is 93 lines of code against the public headers alone, which is the C
-caller experience the design asks for, under one hundred.
+`evaluate` is the admission dry run: it takes what `reserve` takes and
+answers with the decision `reserve` would make, without reserving. It is 99
+lines of code against the public headers alone, which is the C caller
+experience the design asks for, under one hundred.
 `defw2_spank_flow_check` runs it against the Python fake QPM and counts its
 lines with `bench/defw_loc.py`.
 

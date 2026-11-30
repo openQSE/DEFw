@@ -435,6 +435,33 @@ class QPM:
 		    timeout_ms=None, traceparent=None):
 		"""Reserve. task_class is a dict of the defw2_qpm_task_class_t
 		fields, or None."""
+		return self._reserve_like(
+			'reserve', lib.defw2_qpm_reserve, request_id, user,
+			job_id, allocation_id, target_device_id, scope_id,
+			workload_kind, num_qubits, walltime_ns, ttl_ns,
+			task_class, extra, reservation_id, token, timeout_ms,
+			traceparent)
+
+	def evaluate(self, request_id=0, user=None, job_id=None,
+		     allocation_id=None, target_device_id=None, scope_id=None,
+		     workload_kind=None, num_qubits=0, walltime_ns=0, ttl_ns=0,
+		     task_class=None, extra=None, reservation_id=0, token=None,
+		     timeout_ms=None, traceparent=None):
+		"""What reserve would decide for the same request, without
+		reserving: the admission dry run. The Decision holds no
+		reservation."""
+		return self._reserve_like(
+			'evaluate', lib.defw2_qpm_evaluate, request_id, user,
+			job_id, allocation_id, target_device_id, scope_id,
+			workload_kind, num_qubits, walltime_ns, ttl_ns,
+			task_class, extra, reservation_id, token, timeout_ms,
+			traceparent)
+
+	def _reserve_like(self, what, stub, request_id, user, job_id,
+			  allocation_id, target_device_id, scope_id,
+			  workload_kind, num_qubits, walltime_ns, ttl_ns,
+			  task_class, extra, reservation_id, token, timeout_ms,
+			  traceparent):
 		call = _Call()
 		req = ffi.new('defw2_qpm_reserve_req_t *')
 		call.ctx(req.ctx, reservation_id, token)
@@ -452,8 +479,8 @@ class QPM:
 		for field, value in (task_class or {}).items():
 			setattr(req.task_class, field, value or 0)
 		req.extra = call.json(extra)
-		return self._decision('reserve', lib.defw2_qpm_reserve, call,
-				      req, timeout_ms, traceparent)
+		return self._decision(what, stub, call, req, timeout_ms,
+				      traceparent)
 
 	def renew(self, reservation_id, ttl_ns=0, extra=None, token=None,
 		  timeout_ms=None, traceparent=None):
@@ -971,6 +998,7 @@ _METHODS = {
 	},
 	API_QPM_ADMISSION: {
 		'reserve': (_read_reserve, _write_decision),
+		'evaluate': (_read_reserve, _write_decision),
 		'renew': (_read_renew, _write_decision),
 		'release': (_read_close, _write_decision),
 		'cancel': (_read_close, _write_decision),

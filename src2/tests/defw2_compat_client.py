@@ -97,6 +97,30 @@ def same(what, remote, reference, method, *args, **kwargs):
 	return got[1] if got[0] == 'answer' else None
 
 
+def travelled(method, call):
+	"""Which of the typed binding's calls a v1 call went through: its
+	typed method, or a document."""
+	seen = []
+	saved = {name: getattr(defw2.QPM, name, None)
+		 for name in (method, 'document')}
+
+	def spy(name, real):
+		def through(self, *args, **kwargs):
+			seen.append(name)
+			return real(self, *args, **kwargs)
+		return through
+	try:
+		for name, real in saved.items():
+			if real is not None:
+				setattr(defw2.QPM, name, spy(name, real))
+		call()
+	finally:
+		for name, real in saved.items():
+			if real is not None:
+				setattr(defw2.QPM, name, real)
+	return seen
+
+
 def resolve(dirsvc, **filters):
 	deadline = time.monotonic() + 30
 	while True:
@@ -278,6 +302,18 @@ def admission_checks(admission, reference):
 	}
 	same('reserve, and the request arrived key for key', admission,
 	     reference, 'reserve', token='munge', request=request)
+	same('evaluate, its dry run, with the same request', admission,
+	     reference, 'evaluate', token='munge', request=request)
+	same('evaluate with no request raises as v1 did', admission,
+	     reference, 'evaluate')
+	got = outcome(admission.evaluate, request={'workload_kind': 'refused'})
+	check("and a refusal arrives as reserve's does",
+	      got == ('raised', 'DEFwRemoteError',
+		      'AdmissionPolicyError: policy refused the workload'), got)
+	route = travelled('evaluate', lambda: admission.evaluate(
+		token='munge', request=request))
+	check('evaluate goes over the typed API, not as a document',
+	      route == ['evaluate'], route)
 	partial = dict(request, task_class={'count': 2, 'shots': 100})
 	same('a partial task_class stays as it was sent', admission,
 	     reference, 'reserve', request=partial)
@@ -637,6 +673,24 @@ def typed_checks(record, reference):
 	with defw2.Directory(rt, rt.dirsvc) as v2:
 		found = v2.resolve(service_type='qfw.qpm')
 	with defw2.QPM.from_record(rt, found[0]) as qpm:
+		request = {'request_id': 7, 'user': 'doug', 'num_qubits': 4,
+			   'owner': {'user': 'doug'}}
+		want = reference.evaluate(token='munge', request=request)
+		try:
+			got = qpm.evaluate(token='munge', request_id=7,
+					   user='doug', num_qubits=4,
+					   extra={'owner': {'user': 'doug'}})
+		except (AttributeError, defw2.DefwError) as error:
+			got = error
+		check("a v2 caller gets typed fields from a v1 QPM's evaluate",
+		      not isinstance(got, Exception) and
+		      got.decision == 'accepted' and got.reservation_id == 0 and
+		      got.request_id == 7 and got.reason == 'evaluated' and
+		      got.extra['echo'] == want['echo'], got)
+		older = qpm.document(defw2.API_QPM_ADMISSION, 'evaluate',
+				     {'token': 'munge', 'request': request})
+		check('an older client, which sends evaluate as a document, '
+		      'is still answered', older == want, _diff(older, want))
 		task = qpm.async_run(QASM, num_qubits=20, return_statevector=True,
 				     reservation_id=RID)
 		reference.async_run({'qasm': QASM, 'num_qubits': 20,

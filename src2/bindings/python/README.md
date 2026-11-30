@@ -300,7 +300,7 @@ before the module is imported. One that names a class that is not a
 
 A served v1 QPM answers the typed QPM APIs through `QPMAdapter`, so C and
 Python v2 callers reach it as they reach any QPM. A v1 client's API classes
-send the fifteen typed QPM methods over the same APIs, and the dictionary
+send the sixteen typed QPM methods over the same APIs, and the dictionary
 the service returned comes back key for key, its exceptions as the same v1
 classes, and a statevector through the bulk path, put back into the v1
 payload. Every other method goes as a document, with the arguments the

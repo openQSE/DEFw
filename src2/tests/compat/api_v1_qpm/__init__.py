@@ -47,6 +47,9 @@ class QPMExecution(QPMRemoteBase):
 
 
 class QPMAdmissionControl(QPMRemoteBase):
+	def evaluate(self, token=None, request=None):
+		pass
+
 	def reserve(self, token=None, request=None):
 		pass
 

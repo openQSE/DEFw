@@ -160,6 +160,11 @@ class FakeQPM:
 			'reason_code': 1, 'retry_after_ns': 42,
 			'extra': fp_reserve(r)}
 
+	def evaluate(self, r):
+		return {'decision': 'delayed', 'request_id': r.request_id,
+			'reason': 'evaluated', 'reason_code': 2,
+			'retry_after_ns': 7, 'extra': fp_reserve(r)}
+
 	def release(self, r):
 		if r.reason_code == 99:
 			raise RuntimeError('a failure with no status of its own')

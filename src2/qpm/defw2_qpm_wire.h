@@ -1,7 +1,7 @@
 /*
  * The QPM wire. Shared inside libdefw2 and not installed.
  *
- * Seven request shapes and four answers cover the fifteen methods, which is
+ * Seven request shapes and four answers cover the sixteen methods, which is
  * the same grouping the public header uses: a method's request says what it
  * acts on and its answer says what kind of thing came back. Every string is
  * a checked one, every document is checked text, the circuit is counted
@@ -182,7 +182,7 @@ defw2_rc_t defw2_qpm_task_from_wire(struct defw2_arena *arena,
 struct defw2_event_kind;
 extern const struct defw2_event_kind defw2_qpm_completion_kind;
 
-/* --- the fifteen methods --------------------------------------------- */
+/* --- the sixteen methods --------------------------------------------- */
 
 #define DEFW2_QPM_METHOD(var, api, name, in_t, out_t)			\
 	static const struct defw2_method var = {			\
@@ -207,6 +207,9 @@ DEFW2_QPM_METHOD(defw2_qpm_m_cancel, DEFW2_API_QPM_ADMISSION, cancel,
 DEFW2_QPM_METHOD(defw2_qpm_m_get_reservation, DEFW2_API_QPM_ADMISSION,
 		 get_reservation, defw2_qpm_ctx_in_t,
 		 defw2_qpm_reservation_out_t);
+/* The dry run of reserve, so the same request and the same answer. */
+DEFW2_QPM_METHOD(defw2_qpm_m_evaluate, DEFW2_API_QPM_ADMISSION, evaluate,
+		 defw2_qpm_reserve_in_t, defw2_qpm_decision_out_t);
 
 DEFW2_QPM_METHOD(defw2_qpm_m_async_run, DEFW2_API_QPM_EXECUTION, async_run,
 		 defw2_qpm_run_in_t, defw2_qpm_task_out_t);

@@ -304,6 +304,16 @@ class QPMAdapter:
 			'reserve', token=request.token, request=values,
 			_traceparent=getattr(request, 'traceparent', None)))
 
+	def evaluate(self, request):
+		"""reserve's dry run, which takes the same request."""
+		try:
+			values = m.reserve_from_typed(request)
+		except m.MappingError as exc:
+			raise service_error(exc)
+		return self._typed('decision', self._invoke(
+			'evaluate', token=request.token, request=values,
+			_traceparent=getattr(request, 'traceparent', None)))
+
 	def renew(self, request):
 		try:
 			values = m.renew_from_typed(request)

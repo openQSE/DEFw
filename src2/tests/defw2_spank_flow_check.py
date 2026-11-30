@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""The SPANK reserve and release flow in C, run against a QPM.
+"""The SPANK evaluate, reserve and release flow in C, run against a QPM.
 
 defw2-spank-flow is the C caller experience the design asks for: the
-plugin's reserve and release, against the public headers, in under one
-hundred lines of code. This runs it against the Python fake QPM, registered
+plugin's evaluate, reserve and release, against the public headers, in
+under one hundred lines of code. This runs it against the Python fake QPM, registered
 in a directory of its own, as a plugin would run it against a site's QPM,
 and counts its lines the way the comparison counts DEFw's.
 
@@ -80,6 +80,12 @@ def main(argv):
 	try:
 		check('the QPM registers', registered(address))
 
+		done = flow(args, env, 'evaluate', FAKE_ID, 'slurm-42', 'alice',
+			    '4', '1024')
+		check('evaluate prints the decision the QPM would make',
+		      done.returncode == 0 and done.stdout == 'delayed\n')
+		if done.returncode != 0:
+			print('  ' + done.stderr.strip())
 		done = flow(args, env, 'reserve', FAKE_ID, 'slurm-42', 'alice',
 			    '4', '1024')
 		check('reserve prints the reservation the QPM granted',

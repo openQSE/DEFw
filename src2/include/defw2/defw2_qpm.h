@@ -85,10 +85,11 @@ extern "C" {
  * provider refuses a different major before it uses the request.
  *
  * 1.1 added register_event_notification. A 1.0 QPM never registered it, so
- * a caller meets one as a method that is not found.
+ * a caller meets one as a method that is not found. 1.2 added evaluate, and
+ * a QPM before 1.2 is met the same way.
  */
 #define DEFW2_QPM_VERSION_MAJOR		1
-#define DEFW2_QPM_VERSION_MINOR		1
+#define DEFW2_QPM_VERSION_MINOR		2
 #define DEFW2_QPM_VERSION	(((uint32_t)DEFW2_QPM_VERSION_MAJOR << 16) | \
 				 (uint32_t)DEFW2_QPM_VERSION_MINOR)
 
@@ -144,9 +145,9 @@ typedef struct {
 } defw2_qpm_task_class_t;
 
 /*
- * reserve. Every field is optional, and a zero or NULL leaves it to the
- * service. request_id is the caller's idempotency key, which is how a
- * retried reservation is recognised as the same one.
+ * reserve and evaluate. Every field is optional, and a zero or NULL leaves
+ * it to the service. request_id is the caller's idempotency key, which is
+ * how a retried reservation is recognised as the same one.
  */
 typedef struct {
 	defw2_qpm_ctx_t		ctx;
@@ -256,7 +257,10 @@ typedef struct {
 	void		*arena;			/* internal */
 } defw2_qpm_service_status_t;
 
-/* reserve, renew, release, cancel and register_event_notification. */
+/*
+ * reserve, evaluate, renew, release, cancel and
+ * register_event_notification.
+ */
 typedef struct {
 	const char	*decision;		/* DEFW2_QPM_DECISION_* */
 	uint64_t	reservation_id;		/* 0 when none was granted */
@@ -334,6 +338,16 @@ defw2_rc_t defw2_qpm_reserve(defw2_binding_t *qpm,
 			     const defw2_qpm_reserve_req_t *req,
 			     const defw2_call_opts_t *opts,
 			     defw2_qpm_decision_t *out, defw2_status_t *status);
+/*
+ * The admission dry run: what reserve would decide for req, without
+ * reserving. A Slurm plugin asks it before nodes are given to a job, and
+ * reserves once they are. The answer is the decision reserve answers with,
+ * and holds no reservation.
+ */
+defw2_rc_t defw2_qpm_evaluate(defw2_binding_t *qpm,
+			      const defw2_qpm_reserve_req_t *req,
+			      const defw2_call_opts_t *opts,
+			      defw2_qpm_decision_t *out, defw2_status_t *status);
 defw2_rc_t defw2_qpm_renew(defw2_binding_t *qpm,
 			   const defw2_qpm_renew_req_t *req,
 			   const defw2_call_opts_t *opts,
@@ -445,6 +459,10 @@ typedef struct {
 	defw2_rc_t	(*get_reservation)(void *ctx, defw2_call_t *call,
 					   const defw2_qpm_ctx_t *req,
 					   defw2_qpm_reservation_t *out);
+	/* Since 1.2, and last, so the tables before it keep their layout. */
+	defw2_rc_t	(*evaluate)(void *ctx, defw2_call_t *call,
+				    const defw2_qpm_reserve_req_t *req,
+				    defw2_qpm_decision_t *out);
 } defw2_qpm_admission_ops_t;
 
 /*

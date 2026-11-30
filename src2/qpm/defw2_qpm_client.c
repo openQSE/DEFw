@@ -239,10 +239,13 @@ static defw2_rc_t decision_call(const struct defw2_method *method,
 	return defw2_typed_call(&call, status);
 }
 
-defw2_rc_t defw2_qpm_reserve(defw2_binding_t *qpm,
-			     const defw2_qpm_reserve_req_t *req,
-			     const defw2_call_opts_t *opts,
-			     defw2_qpm_decision_t *out, defw2_status_t *status)
+/* reserve and evaluate, which carry the same request. */
+static defw2_rc_t reserve_call(const struct defw2_method *method,
+			       defw2_binding_t *qpm,
+			       const defw2_qpm_reserve_req_t *req,
+			       const defw2_call_opts_t *opts,
+			       defw2_qpm_decision_t *out,
+			       defw2_status_t *status)
 {
 	defw2_qpm_reserve_in_t in;
 
@@ -275,8 +278,25 @@ defw2_rc_t defw2_qpm_reserve(defw2_binding_t *qpm,
 			req->task_class.measurement_count;
 	}
 	in.extra = req->extra;
-	return decision_call(&defw2_qpm_m_reserve, qpm, &in, opts, out,
-			     status);
+	return decision_call(method, qpm, &in, opts, out, status);
+}
+
+defw2_rc_t defw2_qpm_reserve(defw2_binding_t *qpm,
+			     const defw2_qpm_reserve_req_t *req,
+			     const defw2_call_opts_t *opts,
+			     defw2_qpm_decision_t *out, defw2_status_t *status)
+{
+	return reserve_call(&defw2_qpm_m_reserve, qpm, req, opts, out,
+			    status);
+}
+
+defw2_rc_t defw2_qpm_evaluate(defw2_binding_t *qpm,
+			      const defw2_qpm_reserve_req_t *req,
+			      const defw2_call_opts_t *opts,
+			      defw2_qpm_decision_t *out, defw2_status_t *status)
+{
+	return reserve_call(&defw2_qpm_m_evaluate, qpm, req, opts, out,
+			    status);
 }
 
 defw2_rc_t defw2_qpm_renew(defw2_binding_t *qpm,

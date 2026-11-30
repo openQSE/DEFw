@@ -10,7 +10,7 @@ answer, as JSON carried it. A service that is not a QPM has an API of its
 own for each binding. Every method of such an API goes as a document, even
 one that has the name of a typed QPM method.
 
-Fifteen QPM methods go over the typed APIs. The fifteenth,
+Sixteen QPM methods go over the typed APIs. One of them,
 register_event_notification, registers this process's sink with the QPM,
 and _events puts what arrives there on the caller's own event queue, as
 v1's push did.
@@ -55,6 +55,7 @@ TYPED = {
 	'is_ready': 'status',
 	'get_service_status': 'status',
 	'reserve': 'decision',
+	'evaluate': 'decision',
 	'renew': 'decision',
 	'release': 'decision',
 	'cancel': 'decision',
@@ -403,10 +404,9 @@ def _typed(target, name, a):
 	trace = {'traceparent': traceparent()}
 	if name in ('is_ready', 'get_service_status'):
 		answer = getattr(qpm, name)(**_ctx(a), **trace)
-	elif name == 'reserve':
-		answer = qpm.reserve(**m.reserve_request(a.get('token'),
-							 a.get('request')),
-				     **trace)
+	elif name in ('reserve', 'evaluate'):
+		answer = getattr(qpm, name)(**m.reserve_request(
+			a.get('token'), a.get('request')), **trace)
 	elif name == 'renew':
 		answer = qpm.renew(**m.renew_request(
 			a.get('token'), a.get('reservation_id'), a.get('request')),

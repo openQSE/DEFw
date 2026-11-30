@@ -23,7 +23,7 @@ The v1 names come from three places.
 - Every other v1 module name fails to import, with an error that says so.
   Those modules were v1's runtime, which is gone.
 
-A remote QPM's fifteen typed methods go over the typed QPM APIs. Any
+A remote QPM's sixteen typed methods go over the typed QPM APIs. Any
 other remote method goes as a document, to the API of the binding its
 object was connected through. A service that is not a QPM has an API of
 its own for each of its bindings, of documents alone. Every

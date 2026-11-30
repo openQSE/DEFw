@@ -1,10 +1,12 @@
 /*
- * The SPANK plugin's reserve and release, against libdefw2's public headers
- * alone. QFw's plugin has a gateway make these calls today, over QSGP, in
- * Python. Each is a process here, as each is a callback in the plugin, and
- * the reservation's id passes from one to the other. DEFW2_DIRSVC names the
- * directory, and reserve prints the reservation's id.
+ * The SPANK plugin's evaluate, reserve and release, against libdefw2's
+ * public headers alone. QFw's plugin has a gateway make these calls today,
+ * over QSGP, in Python. Each is a process here, as each is a callback in the
+ * plugin, and the reservation's id passes from one to the other.
+ * DEFW2_DIRSVC names the directory. evaluate, the dry run before nodes are
+ * given, prints the QPM's decision, and reserve the reservation's id.
  *
+ *	defw2-spank-flow evaluate SERVICE_ID JOB_ID USER QUBITS SHOTS
  *	defw2-spank-flow reserve SERVICE_ID JOB_ID USER QUBITS SHOTS
  *	defw2-spank-flow release SERVICE_ID RESERVATION_ID
  */
@@ -33,12 +35,13 @@ static defw2_binding_t *qpm_api(defw2_dir_cache_t *cache, const char *qpm,
 	return binding;
 }
 
-/* Reserve once the QPM says it is ready, as the gateway does. */
-static const char *reserve(defw2_binding_t *control,
-			   defw2_binding_t *admission, char **argv,
-			   defw2_qpm_decision_t *decision,
-			   defw2_status_t *status)
+/* Evaluate or reserve once the QPM says it is ready, as the gateway does. */
+static const char *admit(defw2_binding_t *control,
+			 defw2_binding_t *admission, char **argv,
+			 defw2_qpm_decision_t *decision,
+			 defw2_status_t *status)
 {
+	bool dry_run = strcmp(argv[1], "evaluate") == 0;
 	uint64_t walltime_ns = 3600 * 1000000000ull;
 	defw2_qpm_reserve_req_t req = {
 		.job_id = argv[3], .allocation_id = argv[3], .user = argv[4],
@@ -61,17 +64,22 @@ static const char *reserve(defw2_binding_t *control,
 	defw2_qpm_service_status_free(&ready);
 	if (!up)
 		return "the QPM is not ready";
-	if (defw2_qpm_reserve(admission, &req, &opts, decision, status) !=
-	    DEFW2_OK || decision->decision == NULL ||
-	    strcmp(decision->decision, DEFW2_QPM_DECISION_ACCEPTED) != 0)
+	if ((dry_run ? defw2_qpm_evaluate : defw2_qpm_reserve)(
+		    admission, &req, &opts, decision, status) != DEFW2_OK ||
+	    decision->decision == NULL || (!dry_run &&
+	    strcmp(decision->decision, DEFW2_QPM_DECISION_ACCEPTED) != 0))
 		return decision->message ? decision->message : "refused";
-	printf("%" PRIu64 "\n", decision->reservation_id);
+	if (dry_run)
+		printf("%s\n", decision->decision);
+	else
+		printf("%" PRIu64 "\n", decision->reservation_id);
 	return NULL;
 }
 
 int main(int argc, char **argv)
 {
-	int reserving = argc == 7 && strcmp(argv[1], "reserve") == 0;
+	int reserving = argc == 7 && (strcmp(argv[1], "reserve") == 0 ||
+				      strcmp(argv[1], "evaluate") == 0);
 	defw2_binding_t *control = NULL, *admission = NULL;
 	defw2_qpm_close_req_t req = { 0 };
 	defw2_qpm_decision_t decision = { 0 };
@@ -97,7 +105,7 @@ int main(int argc, char **argv)
 	if (control == NULL || admission == NULL)
 		why = "the directory in DEFW2_DIRSVC has no such QPM";
 	else if (reserving)
-		why = reserve(control, admission, argv, &decision, &status);
+		why = admit(control, admission, argv, &decision, &status);
 	else if (defw2_qpm_release(admission, &req, &opts, &decision,
 				   &status) != DEFW2_OK ||
 		 status.category != DEFW2_CAT_OK)

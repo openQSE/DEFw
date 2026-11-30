@@ -138,6 +138,7 @@ def admission_checks(qpm):
 			    'one_q_gate_count': 100, 'two_q_gate_count': 50,
 			    'shots': 1024, 'measurement_count': 20},
 		extra='{"workload":{"example":"w5"},"run_context":{}}')
+	evaluated = qpm.evaluate(token='munge-cred', **reserve)
 	decision = qpm.reserve(token='munge-cred', **reserve)
 	check("reserve's decision crosses the wire",
 	      decision.decision == 'accepted' and
@@ -149,6 +150,14 @@ def admission_checks(qpm):
 				   extra_json=reserve.pop('extra'), **reserve))
 	check('every reserve field arrived, an absent one as absent',
 	      decision.extra_json == expect)
+	check("evaluate's decision crosses the wire, with no reservation",
+	      evaluated.decision == 'delayed' and
+	      evaluated.reservation_id == 0 and
+	      evaluated.request_id == reserve['request_id'] and
+	      evaluated.reason == 'evaluated' and
+	      evaluated.reason_code == 2 and evaluated.retry_after_ns == 7)
+	check('and every field of the request arrived, as reserve\'s did',
+	      evaluated.extra_json == expect)
 
 	check('an unserved method is not found',
 	      raises('not-found', qpm.renew, 7001) is not None)
