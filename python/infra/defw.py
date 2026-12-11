@@ -1063,9 +1063,10 @@ class Myself:
 		# if we are in the context of the telnet server, we can not tell
 		# it to stop directly, because that'll cause a deadlock. However
 		# if we call exit, everything shutsdown anyway.
-		#from defw_telnet_sr import g_tns
-		#if g_tns:
-		#	g_tns.stop()
+		import defw_telnet_sr
+		if (defw_telnet_sr.g_tns is not None and
+		    threading.current_thread() is not threading.main_thread()):
+			defw_telnet_sr.g_tns.stop()
 		_original_exit()
 
 	def get_cpuinfo(self):
