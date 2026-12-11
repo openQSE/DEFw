@@ -8,6 +8,7 @@ g_tns = None
 
 class TNS(socketserver.ThreadingMixIn, socketserver.TCPServer):
 	allow_reuse_address = True
+	daemon_threads = True
 
 class TNH(telnetsrvlib.TelnetHandler):
 	def __init__(self, request, client_address, server):
